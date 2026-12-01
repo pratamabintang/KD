@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+runs/
+datasets/
+course/
+.ipynb_checkpoints/
