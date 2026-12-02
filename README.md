@@ -7,7 +7,7 @@ Modular TensorFlow/Keras implementation accompanying the paper *"Region-Level Su
 - Teacher model: Full-capacity 5-level Plain U-Net (`[64, 128, 256, 512, 1024]`, 26.68M parameters, 25.43 GFLOPs) on 3-band optical RGB (`B4, B3, B2`)
 - Student model: Compact Plain U-Net (`f=32`, `[32, 32, 64, 64, 128]`, 0.530M parameters before pruning → 0.194M parameters after HRank pruning)
 - Compression pipeline: Online FitNets encoder hints (`1×1` training-only adapters) + binary DIST relational output distillation + topology-aware 14-unit HRank structured filter pruning
-- Dataset: Landslide4Sense (3-band Sentinel-2 RGB `B4, B3, B2`)
+- Dataset: [Landslide4Sense](https://www.iarai.ac.at/landslide4sense/) (3-band Sentinel-2 RGB `B4, B3, B2`, [archive](https://drive.google.com/file/d/1NoEna8RcN3fpmA-OoDfj1saUvWS7Udzk/view?usp=drive_link))
 - Authors: Abyasa Saifaji, Ananda Bintang Pratama*, and Christiano Bryan Budiman (Department of Informatics, Universitas Diponegoro)
 - Year: 2026
 
@@ -155,7 +155,13 @@ python test.py --run-dir runs/unet_student_kd_pruned_rgb_f32 \
 
 ## Data layout
 
-The training and evaluation scripts expect the Landslide4Sense HDF5 directory structure below:
+The dataset is sourced from the official [Landslide4Sense benchmark](https://www.iarai.ac.at/landslide4sense/) (Ghorbanzadeh et al., 2022, [DOI](https://doi.org/10.1109/TGRS.2022.3215209)). You can download the exact preprocessed HDF5 archive used by the replication scripts from [Google Drive](https://drive.google.com/file/d/1NoEna8RcN3fpmA-OoDfj1saUvWS7Udzk/view?usp=drive_link):
+
+```bash
+gdown --fuzzy "https://drive.google.com/file/d/1NoEna8RcN3fpmA-OoDfj1saUvWS7Udzk/view?usp=drive_link" -O dataset.zip
+```
+
+After extraction, the training and evaluation scripts expect the Landslide4Sense HDF5 directory structure below:
 
 ```text
 datasets/landslide4senses/
