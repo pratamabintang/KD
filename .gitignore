@@ -1,6 +1,32 @@
+# Python caches
 __pycache__/
-*.pyc
+*.py[cod]
+*.pyo
+*.pyd
+
+# Virtual environments
+.venv/
+venv/
+.venv*/
+
+# Environment files
+.env
+.env.*
+
+# Model weights, datasets, runs, and drafting artifacts
 runs/
 datasets/
 course/
+*.weights.h5
+*.h5
+
+# Logs, caches, and temporary files
+*.log
+*.tmp
+*.bak
 .ipynb_checkpoints/
+.agents/
+
+# OS files
+.DS_Store
+Thumbs.db

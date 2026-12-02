@@ -24,9 +24,13 @@ def evaluate(
     split: str = "test",
     threshold: Optional[float] = None,
     exclude_list: Optional[str | Path] = None,
-) -> dict[str, float]:
+    compute_region: bool = False,
+) -> tuple[dict[str, float], Optional[dict[str, Any]]]:
     """Build model, load weights, and evaluate on the specified split."""
+    import numpy as np
     from tensorflow import keras
+
+    from uag.region_metrics import estimate_model_stats, evaluate_region_metrics
 
     keras.backend.clear_session()
 
@@ -61,6 +65,9 @@ def evaluate(
     input_shape = tuple(cfg["input_shape"]) if "input_shape" in cfg else ds_raw.image_shape
     model_name = cfg.get("model", "attention_unet")
     filters = int(cfg.get("filters", 4))
+    channel_cfg = cfg.get("channel_cfg")
+    if isinstance(channel_cfg, dict):
+        channel_cfg = {k: int(v) for k, v in channel_cfg.items()}
     loss_name = cfg.get("loss", "dice")
     lr = float(cfg.get("lr", 1e-3))
     eval_threshold = float(threshold if threshold is not None else cfg.get("threshold", 0.5))
@@ -71,6 +78,7 @@ def evaluate(
         filters=filters,
         pretrained_weights=str(weights),
         bands=bands,
+        channel_cfg=channel_cfg,
     )
     model.compile(
         optimizer=keras.optimizers.Adam(learning_rate=lr),
@@ -78,8 +86,26 @@ def evaluate(
         metrics=get_metrics(threshold=eval_threshold),
     )
 
-    raw_metrics = model.evaluate(tf_ds, return_dict=True)
-    return {k: float(v) for k, v in raw_metrics.items()}
+    raw_metrics = model.evaluate(tf_ds, return_dict=True, verbose=0)
+    metrics_dict = {k: float(v) for k, v in raw_metrics.items()}
+
+    region_dict: Optional[dict[str, Any]] = None
+    if compute_region:
+        preds = model.predict(tf_ds, verbose=0)
+        gt_masks = [ds_raw[i][1] for i in range(len(ds_raw))]
+        pred_masks = [np.asarray(preds[i]) for i in range(len(ds_raw))]
+        region_dict = evaluate_region_metrics(
+            gt_masks,
+            pred_masks,
+            threshold=eval_threshold,
+            tau=float(cfg.get("tau", 0.5)),
+            alpha=float(cfg.get("alpha", 0.1)),
+            small_max=int(cfg.get("small_max", 64)),
+            medium_max=int(cfg.get("medium_max", 512)),
+        )
+        region_dict["model_stats"] = estimate_model_stats(model, weights_path=weights)
+
+    return metrics_dict, region_dict
 
 
 def resolve_eval_config(args: argparse.Namespace) -> tuple[dict[str, Any], Path, Path]:
@@ -90,6 +116,9 @@ def resolve_eval_config(args: argparse.Namespace) -> tuple[dict[str, Any], Path,
         cfg_path = run_dir / "config.json"
         if cfg_path.is_file():
             cfg.update(load_json(cfg_path))
+        channel_cfg_path = run_dir / "channel_cfg.json"
+        if channel_cfg_path.is_file() and not cfg.get("channel_cfg"):
+            cfg["channel_cfg"] = load_json(channel_cfg_path)
         weights_path = Path(args.weights) if args.weights else run_dir / "best.weights.h5"
         out_dir = run_dir
     else:
@@ -151,6 +180,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--filters", type=int, default=None, help="Override base conv filter count.")
     parser.add_argument("--split", default="test", help="Dataset split to evaluate (default: test).")
     parser.add_argument("--batch-size", type=int, default=16, help="Evaluation batch size.")
+    parser.add_argument(
+        "--region-metrics",
+        action="store_true",
+        help="Also compute Family 1 region-level sufficiency metrics and model stats.",
+    )
+    parser.add_argument("--tau", type=float, default=0.5, help="Tolerant IoU threshold.")
+    parser.add_argument("--alpha", type=float, default=0.1, help="Dilated recall proportional radius factor.")
+    parser.add_argument("--small-max", type=int, default=64, help="Upper bound (px) for small scar regime.")
+    parser.add_argument("--medium-max", type=int, default=512, help="Upper bound (px) for medium scar regime.")
     # Track explicit overrides separately from common defaults when --run-dir is supplied.
     parser.set_defaults(
         data_root_override=None,
@@ -188,17 +226,25 @@ def main() -> None:
     parser = build_parser()
     args = _parse_with_overrides(parser)
     cfg, weights_path, out_dir = resolve_eval_config(args)
-    metrics = evaluate(
+    cfg["tau"] = args.tau
+    cfg["alpha"] = args.alpha
+    cfg["small_max"] = args.small_max
+    cfg["medium_max"] = args.medium_max
+    metrics, region_metrics = evaluate(
         cfg=cfg,
         weights=weights_path,
         split=args.split,
         threshold=cfg.get("threshold", 0.5),
         exclude_list=cfg.get("blacklist"),
+        compute_region=args.region_metrics,
     )
     print(f"Evaluation metrics ({args.split}):")
     for key, val in metrics.items():
         print(f"  {key}: {val:.6f}")
     save_json(metrics, out_dir / f"metrics_{args.split}.json")
+    if region_metrics is not None:
+        save_json(region_metrics, out_dir / f"region_metrics_{args.split}.json")
+        print(f"Region metrics ({args.split}): tolerant_iou={region_metrics['tolerant_iou_rate']}, centroid_hit={region_metrics['centroid_hit_rate']}, dilated_recall={region_metrics['dilated_recall']}")
 
 
 if __name__ == "__main__":

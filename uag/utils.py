@@ -81,7 +81,9 @@ def run_name(
     """Build a deterministic run directory name."""
     prefixes = {
         "attention_unet": "attunet",
+        "attention_unet_teacher": "attunet_teacher",
         "unet": "unet",
+        "unet_teacher": "unet_teacher",
         "dual_branch": "dualbranch",
     }
     prefix = prefixes.get(model, model)

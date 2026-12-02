@@ -1,0 +1,19 @@
+{
+  "title": "UAG UNet Multiseed Exp",
+  "id": "bintangbanting/uag-unet-multiseed-exp",
+  "code_file": "run_multiseed.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "dataset_sources": [
+    "bintangbanting/uag-code"
+  ],
+  "kernel_sources": [
+    "bintangbanting/uag-unet-rgb-baseline-train"
+  ],
+  "competition_sources": [],
+  "model_sources": []
+}

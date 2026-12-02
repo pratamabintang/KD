@@ -1,0 +1,52 @@
+{
+  "fig3_2_samples": {
+    "Small Scar (|G| < 64 px)": {
+      "id": "image_778",
+      "area_px": 40
+    },
+    "Medium Scar (64 <= |G| < 512 px)": {
+      "id": "image_65",
+      "area_px": 284
+    },
+    "Large Scar (|G| >= 512 px)": {
+      "id": "image_497",
+      "area_px": 1155
+    },
+    "Negative Scene (|G| = 0 px)": {
+      "id": "image_45",
+      "area_px": 0
+    }
+  },
+  "fig4_2_samples": {
+    "Medium Scar": {
+      "id": "image_727",
+      "area_px": 414,
+      "iou_teacher": 0.6833,
+      "iou_direct_pruned": 0.0,
+      "iou_kd_pruned": 0.6237,
+      "fp_teacher": 66,
+      "fp_direct_pruned": 7,
+      "fp_kd_pruned": 51
+    },
+    "Large Scar": {
+      "id": "image_614",
+      "area_px": 1461,
+      "iou_teacher": 0.8682,
+      "iou_direct_pruned": 0.6086,
+      "iou_kd_pruned": 0.8509,
+      "fp_teacher": 148,
+      "fp_direct_pruned": 877,
+      "fp_kd_pruned": 175
+    },
+    "Hard Negative": {
+      "id": "image_657",
+      "area_px": 0,
+      "iou_teacher": 1.0,
+      "iou_direct_pruned": 0.0,
+      "iou_kd_pruned": 1.0,
+      "fp_teacher": 0,
+      "fp_direct_pruned": 441,
+      "fp_kd_pruned": 0
+    }
+  }
+}

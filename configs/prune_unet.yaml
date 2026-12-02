@@ -1,0 +1,41 @@
+# HRank structured pruning and multi-level KD recovery fine-tuning for Plain U-Net student.
+
+# Source student & teacher
+student_run_dir: runs/unet_student_kd_rgb_f32
+teacher_run_dir: runs/unet_teacher_rgb_64_1024    # Set null for task-only recovery fine-tuning
+teacher_model: unet_teacher
+teacher_filters: 64
+
+# HRank structured pruning
+prune_rate: 0.50                                  # Pruning rate for non-bottleneck units
+center_rate: 0.25                                 # Reduced pruning rate for 8x8 bottleneck layers
+min_channels: 2
+hrank_batches: 10
+
+# Recovery fine-tuning (multi-level KD or task-only)
+lambda_feat: 1.0
+lambda_out: 1.0
+feat_metric: mse
+kd_tau: 1.0
+kd_beta: 1.0
+kd_gamma: 1.0
+lr: 0.0002
+epochs: 100
+patience: 20
+augment: true
+color_jitter: true
+color_brightness: 0.15
+color_contrast: 0.15
+color_prob: 0.5
+cache: true
+
+# Run output & evaluation
+output_dir: runs
+run_name: unet_student_kd_pruned_rgb_f32
+seed: 42
+eval_test: true
+tau: 0.5
+alpha: 0.1
+small_max: 64
+medium_max: 512
+verbose: 2

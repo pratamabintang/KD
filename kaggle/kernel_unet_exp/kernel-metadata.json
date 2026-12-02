@@ -1,0 +1,19 @@
+{
+  "title": "UAG UNet KD and HRank Prune Exp",
+  "id": "bintangbanting/uag-unet-kd-and-hrank-prune-exp",
+  "code_file": "run_unet_kd_prune.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "dataset_sources": [
+    "bintangbanting/uag-code"
+  ],
+  "kernel_sources": [
+    "bintangbanting/uag-unet-rgb-baseline-train"
+  ],
+  "competition_sources": [],
+  "model_sources": []
+}

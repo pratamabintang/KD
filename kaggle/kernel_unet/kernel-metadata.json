@@ -1,0 +1,17 @@
+{
+  "id": "bintangbanting/uag-unet-rgb-baseline-train",
+  "title": "UAG UNet RGB Baseline Train",
+  "code_file": "run_unet_baselines.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "dataset_sources": [
+    "bintangbanting/uag-code"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}

@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "If you use this repository in your research, please cite it."
+title: "Region-Level Sufficiency in Efficient Landslide Detection: Knowledge Distillation Meets Model Optimization"
+version: "1.0.0"
+date-released: "2026-12-02"
+authors:
+  - family-names: "Saifaji"
+    given-names: "Abyasa"
+    affiliation: "Universitas Diponegoro"
+  - family-names: "Pratama"
+    given-names: "Ananda Bintang"
+    affiliation: "Universitas Diponegoro"
+    email: "anandabintangpratama@students.undip.ac.id"
+  - family-names: "Budiman"
+    given-names: "Christiano Bryan"
+    affiliation: "Universitas Diponegoro"
+
+license: "MIT"
+url: "https://github.com/pratamabintang/KD"
+repository-code: "https://github.com/pratamabintang/KD"
+keywords:
+  - "landslide detection"
+  - "knowledge distillation"
+  - "structured pruning"
+  - "plain u-net"
+  - "region-level evaluation"

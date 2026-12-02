@@ -2,13 +2,21 @@
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Optional, Sequence
 
 import tensorflow as tf
 from tensorflow import keras
 from tensorflow.keras import layers
 
 KINIT = "glorot_normal"
+TEACHER_FILTER_SCHEDULE: tuple[int, int, int, int, int] = (64, 128, 256, 512, 1024)
+ENCODER_FEATURE_LAYERS: tuple[str, ...] = (
+    "conv1_2_act",
+    "conv2_2_act",
+    "conv3_2_act",
+    "conv4_2_act",
+    "center_2_act",
+)
 
 
 @keras.utils.register_keras_serializable(package="uag")
@@ -87,7 +95,7 @@ def attn_gating_block(x, g, inter_shape: int, name: str):
     )(x)
     shape_theta_x = theta_x.shape
 
-    phi_g = layers.Conv2D(inter_shape, (1, 1), padding="same")(g)
+    phi_g = layers.Conv2D(inter_shape, (1, 1), padding="same", name=f"phi_g{name}")(g)
     upsample_g = layers.Conv2DTranspose(
         inter_shape,
         (3, 3),
@@ -124,46 +132,72 @@ def attn_gating_block(x, g, inter_shape: int, name: str):
     return result_bn
 
 
+def _resolve_filter_schedule(
+    filters: int,
+    filter_schedule: Optional[Sequence[int]],
+) -> tuple[tuple[int, int, int, int, int], tuple[int, int, int], tuple[int, int, int, int]]:
+    """Return encoder/bottleneck, attention-gate, and decoder up-conv channel schedules."""
+    if filter_schedule is None:
+        return (
+            (filters, filters, filters * 2, filters * 2, filters * 4),
+            (filters * 4, filters * 2, filters),
+            (filters, filters * 2, filters, filters),
+        )
+    if len(filter_schedule) != 5 or any(int(f) <= 0 for f in filter_schedule):
+        raise ValueError(
+            f"filter_schedule must contain 5 positive integers, got {filter_schedule!r}."
+        )
+    f1, f2, f3, f4, f5 = (int(f) for f in filter_schedule)
+    return (f1, f2, f3, f4, f5), (f5, f4, f3), (f4, f3, f2, f1)
+
+
 def build_attention_unet(
     input_shape: tuple[int, int, int] = (128, 128, 14),
     filters: int = 4,
     pretrained_weights: Optional[str] = None,
     name: str = "attention_unet",
+    filter_schedule: Optional[Sequence[int]] = None,
 ) -> keras.Model:
-    """Build an uncompiled Attention U-Net model matching the original notebook architecture."""
+    """Build an uncompiled Attention U-Net model with configurable stage filter widths."""
     height, width, _ = input_shape
     if height % 16 != 0 or width % 16 != 0:
         raise ValueError(
             f"Input height and width must be divisible by 16, got {input_shape[:2]}."
         )
 
+    enc_filters, gate_filters, dec_filters = _resolve_filter_schedule(filters, filter_schedule)
+    f1, f2, f3, f4, f5 = enc_filters
+    g1_inter, g2_inter, g3_inter = gate_filters
+    u1_filters, u2_filters, u3_filters, u4_filters = dec_filters
+
     inputs = keras.Input(shape=input_shape)
 
-    conv1 = unet_conv2d(inputs, filters, is_batchnorm=True, name="conv1")
+    conv1 = unet_conv2d(inputs, f1, is_batchnorm=True, name="conv1")
     pool1 = layers.MaxPooling2D(pool_size=(2, 2))(conv1)
 
-    conv2 = unet_conv2d(pool1, filters, is_batchnorm=True, name="conv2")
+    conv2 = unet_conv2d(pool1, f2, is_batchnorm=True, name="conv2")
     pool2 = layers.MaxPooling2D(pool_size=(2, 2))(conv2)
 
-    conv3 = unet_conv2d(pool2, filters * 2, is_batchnorm=True, name="conv3")
+    conv3 = unet_conv2d(pool2, f3, is_batchnorm=True, name="conv3")
     pool3 = layers.MaxPooling2D(pool_size=(2, 2))(conv3)
 
-    conv4 = unet_conv2d(pool3, filters * 2, is_batchnorm=True, name="conv4")
+    conv4 = unet_conv2d(pool3, f4, is_batchnorm=True, name="conv4")
     pool4 = layers.MaxPooling2D(pool_size=(2, 2))(conv4)
 
-    center = unet_conv2d(pool4, filters * 4, is_batchnorm=True, name="center")
+    center = unet_conv2d(pool4, f5, is_batchnorm=True, name="center")
 
     g1 = unet_gating_signal(center, is_batchnorm=True, name="g1")
-    attn1 = attn_gating_block(conv4, g1, filters * 4, "_1")
+    attn1 = attn_gating_block(conv4, g1, g1_inter, "_1")
     up1 = layers.concatenate(
         [
             layers.Conv2DTranspose(
-                filters,
+                u1_filters,
                 (3, 3),
                 strides=(2, 2),
                 padding="same",
                 activation="relu",
                 kernel_initializer=KINIT,
+                name="up1_deconv",
             )(center),
             attn1,
         ],
@@ -171,16 +205,17 @@ def build_attention_unet(
     )
 
     g2 = unet_gating_signal(up1, is_batchnorm=True, name="g2")
-    attn2 = attn_gating_block(conv3, g2, filters * 2, "_2")
+    attn2 = attn_gating_block(conv3, g2, g2_inter, "_2")
     up2 = layers.concatenate(
         [
             layers.Conv2DTranspose(
-                filters * 2,
+                u2_filters,
                 (3, 3),
                 strides=(2, 2),
                 padding="same",
                 activation="relu",
                 kernel_initializer=KINIT,
+                name="up2_deconv",
             )(up1),
             attn2,
         ],
@@ -189,16 +224,17 @@ def build_attention_unet(
 
     # g3 uses up1 as in the original reference notebook code.
     g3 = unet_gating_signal(up1, is_batchnorm=True, name="g3")
-    attn3 = attn_gating_block(conv2, g3, filters, "_3")
+    attn3 = attn_gating_block(conv2, g3, g3_inter, "_3")
     up3 = layers.concatenate(
         [
             layers.Conv2DTranspose(
-                filters,
+                u3_filters,
                 (3, 3),
                 strides=(2, 2),
                 padding="same",
                 activation="relu",
                 kernel_initializer=KINIT,
+                name="up3_deconv",
             )(up2),
             attn3,
         ],
@@ -208,12 +244,13 @@ def build_attention_unet(
     up4 = layers.concatenate(
         [
             layers.Conv2DTranspose(
-                filters,
+                u4_filters,
                 (3, 3),
                 strides=(2, 2),
                 padding="same",
                 activation="relu",
                 kernel_initializer=KINIT,
+                name="up4_deconv",
             )(up3),
             conv1,
         ],
@@ -234,3 +271,25 @@ def build_attention_unet(
     if pretrained_weights is not None:
         model.load_weights(pretrained_weights)
     return model
+
+
+def build_attention_unet_teacher(
+    input_shape: tuple[int, int, int] = (128, 128, 14),
+    filters: int = 64,
+    pretrained_weights: Optional[str] = None,
+    name: str = "attention_unet_teacher",
+    filter_schedule: Optional[Sequence[int]] = None,
+) -> keras.Model:
+    """Build a standard progressive Attention U-Net teacher ([64, 128, 256, 512, 1024])."""
+    schedule = (
+        tuple(int(f) for f in filter_schedule)
+        if filter_schedule is not None
+        else (filters, filters * 2, filters * 4, filters * 8, filters * 16)
+    )
+    return build_attention_unet(
+        input_shape=input_shape,
+        filters=filters,
+        pretrained_weights=pretrained_weights,
+        name=name,
+        filter_schedule=schedule,
+    )

@@ -47,9 +47,9 @@ def add_common_args(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--model",
-        choices=["attention_unet", "unet", "dual_branch"],
+        choices=["attention_unet", "attention_unet_teacher", "unet", "unet_teacher", "dual_branch"],
         default="attention_unet",
-        help="Model architecture: Attention U-Net, standard U-Net, or Dual-Branch Attention U-Net.",
+        help="Model architecture: Attention U-Net, Teacher Attention U-Net, standard U-Net, Teacher U-Net, or Dual-Branch Attention U-Net.",
     )
     parser.add_argument(
         "--blacklist",

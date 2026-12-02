@@ -89,6 +89,7 @@ def train(cfg: dict[str, Any]) -> dict[str, Any]:
     patience = int(cfg.get("patience", 30))
     loss_name = cfg.get("loss", "dice")
     threshold = float(cfg.get("threshold", 0.5))
+    fit_verbose = int(cfg.get("verbose", 2))
 
     color_jitter = bool(cfg.get("color_jitter", True))
     color_brightness = float(cfg.get("color_brightness", 0.15))
@@ -179,7 +180,7 @@ def train(cfg: dict[str, Any]) -> dict[str, Any]:
             mode="min",
             save_best_only=True,
             save_weights_only=True,
-            verbose=1,
+            verbose=0,
         ),
         keras.callbacks.EarlyStopping(
             monitor="val_loss",
@@ -196,6 +197,7 @@ def train(cfg: dict[str, Any]) -> dict[str, Any]:
         validation_data=val_tf_ds,
         epochs=epochs,
         callbacks=callbacks,
+        verbose=fit_verbose,
     )
 
     history_dict = {
@@ -233,7 +235,7 @@ def train(cfg: dict[str, Any]) -> dict[str, Any]:
             loss=get_loss(loss_name),
             metrics=get_metrics(threshold=threshold),
         )
-        raw_metrics = eval_model.evaluate(test_tf_ds, return_dict=True)
+        raw_metrics = eval_model.evaluate(test_tf_ds, return_dict=True, verbose=0)
         test_metrics = {k: float(v) for k, v in raw_metrics.items()}
         save_json(test_metrics, run_dir / "test_metrics.json")
 
@@ -292,6 +294,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--mixed-precision", action="store_true", help="Use mixed_float16 policy.")
     parser.add_argument("--deterministic", action="store_true", help="Enable TF op determinism (slower).")
     parser.add_argument("--eval-test", action="store_true", help="Evaluate best weights on test split.")
+    parser.add_argument(
+        "--verbose",
+        type=int,
+        choices=[0, 1, 2],
+        default=2,
+        help="Keras model.fit verbosity (0=silent, 1=progress bar, 2=one line per epoch).",
+    )
     return parser
 
 

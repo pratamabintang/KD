@@ -98,6 +98,85 @@ def structure_loss(y_true, y_pred, kernel_size: int = 31, edge_weight: float = 5
     return tf.reduce_mean(wbce + wiou)
 
 
+def _pearson_cosine(a, b, axis: int = -1, eps: float = 1e-6):
+    """Row- or column-wise centered cosine similarity (Pearson correlation)."""
+    a_centered = a - tf.reduce_mean(a, axis=axis, keepdims=True)
+    b_centered = b - tf.reduce_mean(b, axis=axis, keepdims=True)
+    num = tf.reduce_sum(a_centered * b_centered, axis=axis)
+    denom = tf.sqrt(
+        tf.maximum(tf.reduce_sum(tf.square(a_centered), axis=axis), eps)
+        * tf.maximum(tf.reduce_sum(tf.square(b_centered), axis=axis), eps)
+    )
+    return num / tf.maximum(denom, eps)
+
+
+def dist_loss_binary(
+    y_teacher,
+    y_student,
+    tau: float = 1.0,
+    beta: float = 1.0,
+    gamma: float = 1.0,
+    teacher_is_prob: bool = True,
+    eps: float = 1e-6,
+):
+    """Binary Decoupled and Relational Knowledge Distillation (DIST) loss.
+
+    Embeds scalar binary logits z into two-class logits [0, z] / tau and combines
+    inter-class and intra-class Pearson correlation distances scaled by tau^2.
+    """
+    p_s = tf.clip_by_value(tf.cast(y_student, tf.float32), eps, 1.0 - eps)
+    z_s = tf.math.log(p_s) - tf.math.log(1.0 - p_s)
+
+    t_val = tf.cast(y_teacher, tf.float32)
+    if teacher_is_prob:
+        p_t = tf.clip_by_value(t_val, eps, 1.0 - eps)
+        z_t = tf.math.log(p_t) - tf.math.log(1.0 - p_t)
+    else:
+        z_t = t_val
+
+    z_s_flat = tf.reshape(z_s, [-1, 1])
+    z_t_flat = tf.reshape(z_t, [-1, 1])
+    logits_s = tf.concat([tf.zeros_like(z_s_flat), z_s_flat], axis=-1)
+    logits_t = tf.concat([tf.zeros_like(z_t_flat), z_t_flat], axis=-1)
+
+    tau_f = tf.cast(tau, tf.float32)
+    y_s = tf.nn.softmax(logits_s / tau_f, axis=-1)
+    y_t = tf.nn.softmax(logits_t / tau_f, axis=-1)
+
+    inter_loss = 1.0 - tf.reduce_mean(_pearson_cosine(y_s, y_t, axis=-1, eps=eps))
+    intra_loss = 1.0 - tf.reduce_mean(
+        _pearson_cosine(tf.transpose(y_s), tf.transpose(y_t), axis=-1, eps=eps)
+    )
+    return tf.square(tau_f) * (
+        tf.cast(beta, tf.float32) * inter_loss + tf.cast(gamma, tf.float32) * intra_loss
+    )
+
+
+def feature_kd_loss(
+    projected_student_feats,
+    teacher_feats,
+    metric: str = "mse",
+    eps: float = 1e-6,
+):
+    """Stage-averaged FitNets-style feature alignment loss across encoder stages."""
+    metric_key = metric.lower()
+    if metric_key not in {"mse", "cosine"}:
+        raise ValueError(f"Unknown feature KD metric {metric!r}. Choose from ['cosine', 'mse'].")
+
+    stage_losses = []
+    for f_s, f_t in zip(projected_student_feats, teacher_feats):
+        f_s_f = tf.cast(f_s, tf.float32)
+        f_t_f = tf.cast(f_t, tf.float32)
+        if metric_key == "mse":
+            stage_losses.append(tf.reduce_mean(tf.math.squared_difference(f_s_f, f_t_f)))
+        else:
+            s_norm = tf.math.l2_normalize(f_s_f, axis=-1, epsilon=eps)
+            t_norm = tf.math.l2_normalize(f_t_f, axis=-1, epsilon=eps)
+            cos_sim = tf.reduce_sum(s_norm * t_norm, axis=-1)
+            stage_losses.append(tf.reduce_mean(1.0 - cos_sim))
+    return tf.add_n(stage_losses) / float(len(stage_losses))
+
+
 def get_loss(name: str):
     """Resolve a loss function by name."""
     losses = {

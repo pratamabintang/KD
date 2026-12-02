@@ -1,0 +1,20 @@
+{
+  "title": "UAG UNet Ablation Exp",
+  "id": "bintangbanting/uag-unet-ablation-exp",
+  "code_file": "run_ablations.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "dataset_sources": [
+    "bintangbanting/uag-code"
+  ],
+  "kernel_sources": [
+    "bintangbanting/uag-unet-rgb-baseline-train",
+    "bintangbanting/uag-unet-kd-and-hrank-prune-exp"
+  ],
+  "competition_sources": [],
+  "model_sources": []
+}
